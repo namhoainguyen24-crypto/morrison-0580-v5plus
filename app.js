@@ -8,7 +8,7 @@
   const QSP = new URLSearchParams(location.search);
   const ROLE = QSP.get('role') === 'hs' ? 'hs' : QSP.get('role') === 'ph' ? 'ph' : 'gv';
   const LV = ['Easy', 'Medium', 'Hard'];
-  const ASSET_VER = 'next86';
+  const ASSET_VER = 'next87';
   const KEY = 'm3_v5plus_demo_v1';
   const MSG_KEY = 'm3v5plus_msg';
   function safeSetItem(k, v) {
@@ -8266,7 +8266,7 @@
     studySec: '14.2', studyCode: '', studyMode: 'learn', studyLp: {}, studyLs: {}, studyWi: {}, studyWe: {}, studyFmSel: {}, studyFmVar: {},
     hwOpen: null, hwAns: {}, schFilter: 'all', schDay: null, schForm: false,
     schOpen: null, schPrepOpen: null, prepOpen: false, schPin: null, skCh: 'all', skFilter: 'all', skSearch: '', skSel: null, skPin: null, qModal: null, qmSimSt: {}, etOpen: false, uiScale: 100,
-    homeChSel: null, homeChFilter: 'all', revExpanded: false, planExpanded: false, planPick: null, backTab: 'home',
+    homeChSel: null, homeChFilter: 'all', revExpanded: false, planExpanded: false, planPick: null, schShowAll: false, backTab: 'home',
     liveView: null, livePracSec: '', livePracCode: '', livePracLv: 'Easy', livePracIdx: 0, livePracSt: {}, localPadQ: null,
   };
   try {
@@ -8930,13 +8930,19 @@
     }
     return `<div class="hs-hw-beads">${beads}</div>${activeCard}`;
   }
+  function hsIsJunkDoneSess(it) {
+    if (!it || !it.done) return false;
+    const cwTot = (it.classwork || []).reduce((a, x) => a + (x.qCount || (x.qs ? x.qs.length : 0)), 0);
+    const hwTot = (it.hwItems || []).reduce((a, h) => a + (h.qs || []).length, 0);
+    return cwTot === 0 && hwTot === 0 && !String(it.teacherComment || '').trim();
+  }
   function hsHomePortalHtml(snap, skSum) {
     const sum = skSum || buildSkillSummary(snap);
     const hsStu = hsRosterStudent() || { id: hsStudentId(), name: snap.studentName || 'Học sinh' };
     const sch = hsScheduleOf(snap);
     const todayISO = isoLocal(new Date());
     const nextCls = sch.find((it) => !it.done && it.dateISO >= todayISO) || sch.find((it) => !it.done);
-    const doneSch = sch.filter((it) => it && it.done).slice().sort((a, b) => String(b.dateISO).localeCompare(String(a.dateISO)));
+    const doneSch = sch.filter((it) => it && it.done && !hsIsJunkDoneSess(it)).slice().sort((a, b) => String(b.dateISO).localeCompare(String(a.dateISO)));
     const lastDone = doneSch[0] || null;
     const prev = snap.prevHw[0];
 
@@ -8985,7 +8991,7 @@
       const acts = isToday
         ? `<button type="button" class="hs-qbtn" data-a="hs-open-prep">Tài liệu chuẩn bị</button><button type="button" class="hs-join-btn" data-a="hs-tab" data-v="live">Vào buổi ›</button>`
         : `${firstCode ? `<button type="button" class="hs-link" data-a="hs-open-study" data-s="${esc(s0)}" data-v="${esc(firstCode)}" data-m="learn">Xem trước Learn</button>` : ''}<button type="button" class="hs-link mut" data-a="hs-tab" data-v="schedule">Lịch &amp; BTVN ›</button>`;
-      return `<div class="hs-next-strip"><div class="hs-next-info"><span class="hs-dot ${isToday ? 'live' : 'blue'}"></span><span><b>${isToday ? 'Buổi hôm nay:' : 'Buổi tới:'}</b> ${isToday ? 'Hôm nay' : esc(viDayName(nextCls.dateISO))}, ${esc(fmtISO(nextCls.dateISO))} · ${esc(nextCls.time)}</span><span class="hs-code">${esc(s0)}</span><span>${esc(sm ? sm.title : (nextCls.note || ''))}</span></div><div class="hs-row-acts">${acts}</div></div>`;
+      return `<div class="hs-next-strip"><div class="hs-next-info"><span class="hs-dot ${isToday ? 'live' : 'blue'}"></span><span><b>${isToday ? 'Buổi hôm nay:' : 'Buổi tới:'}</b> ${isToday ? 'Hôm nay' : esc(viDayName(nextCls.dateISO))}, ${esc(fmtISO(nextCls.dateISO))} · ${esc(nextCls.time)}</span><span class="hs-code">${esc(s0)}</span><span>${esc(phCompactTopic(nextCls.secs || [], (sm && sm.title) || nextCls.note || ''))}</span></div><div class="hs-row-acts">${acts}</div></div>`;
     })() : '';
 
     const et = hsEntranceTestOf();
@@ -9298,8 +9304,16 @@
     </div>`;
   }
   function hsScheduleHtml(snap) {
-    const list = hsScheduleOf(snap), todayISO = isoLocal(new Date()), tomISO = isoLocal(dayOff(1));
-    const nextCls = list.find((it) => !it.done && it.dateISO >= todayISO) || list.find((it) => !it.done);
+    const todayISO = isoLocal(new Date()), tomISO = isoLocal(dayOff(1));
+    const list = hsScheduleOf(snap).filter((it) => it && !hsIsJunkDoneSess(it));
+    const upList = list.filter((it) => !it.done && String(it.dateISO || '') >= todayISO)
+      .sort((a, b) => String(a.dateISO).localeCompare(String(b.dateISO)) || String(a.time).localeCompare(String(b.time)));
+    const doneList = list.filter((it) => !!it.done)
+      .sort((a, b) => String(b.dateISO).localeCompare(String(a.dateISO)) || String(b.time).localeCompare(String(a.time)));
+    const staleList = list.filter((it) => !it.done && String(it.dateISO || '') < todayISO)
+      .sort((a, b) => String(b.dateISO).localeCompare(String(a.dateISO)) || String(b.time).localeCompare(String(a.time)));
+    const ordered = [...upList, ...doneList, ...staleList];
+    const nextCls = upList[0] || null;
     let hero = '';
     let prepStrip = '';
     if (nextCls) {
@@ -9307,13 +9321,13 @@
       const isTodayCls = nextCls.dateISO === todayISO;
       const firstCode = sm && sm.types && sm.types[0] ? sm.types[0].code : '';
       const whenLbl = isTodayCls ? 'Hôm nay' : nextCls.dateISO === tomISO ? 'Ngày mai' : viDayName(nextCls.dateISO);
-      const secTags = (nextCls.secs || []).map((s) => { const m = secMeta(s); return `<span class="hs-code">${esc(s)}</span><span>${esc(m ? m.title : '')}</span>`; }).join(' ');
+      const heroTopic = phCompactTopic(nextCls.secs || [], (sm && sm.title) || nextCls.note || '');
       const assignedHeroPlan = hsPlanList(snap, nextCls);
       hero = `<div class="hs-sch-hero">
         <div class="hs-sch-hero-m">
           <span class="hs-dot ${isTodayCls ? 'live' : 'blue'}"></span>
           <b>${isTodayCls ? 'Hôm nay' : 'Buổi tới: ' + esc(whenLbl)}</b><span>${esc(fmtISO(nextCls.dateISO))} · ${esc(nextCls.time)}</span>
-          ${secTags}
+          <span class="hs-code">${esc(s0)}</span><span>${esc(heroTopic)}</span>
         </div>
         <div class="hs-row-acts">
           <button type="button" class="hs-qbtn" data-a="hs-prep-toggle">Tài liệu chuẩn bị ${HS.prepOpen ? '▴' : '▾'}</button>
@@ -9335,38 +9349,32 @@
       const isToday = iso === todayISO, isSel = HS.schDay === iso;
       const isRev = !onDay.length && snap.hw.length > 0 && iso === tomISO;
       const dSec = onDay.length ? ((onDay[0].secs || [])[0] || '') : '';
-      const dName = dSec ? phSecName(dSec) : 'Học';
-      const dTitle = onDay.length ? (onDay[0].secs || []).map((s) => `${s} · ${phSecName(s)}`).join(', ') : '';
-      const tag = onDay.length
-        ? `<div class="hs-day-tag" title="${esc(dTitle)}">${dSec ? `<span class="hs-day-sec">${esc(dSec)}</span> ${esc(dName)}` : 'Học'}</div><div class="hs-day-sub">${esc(onDay[0].time)}</div>${isToday ? '<div class="hs-day-live">● Vào buổi</div>' : ''}`
-        : isRev
-          ? '<div class="hs-day-tag">BTVN</div><div class="hs-day-sub">Tự ôn ở nhà</div>'
-          : '<div class="hs-day-sub" style="margin-top:auto">Nghỉ</div>';
-      return `<button type="button" class="hs-day${isToday ? ' today' : ''}${onDay.length ? ' has-cls' : isRev ? ' has-rev' : ''}${isSel ? ' sel' : ''}" data-a="hs-sch-day" data-v="${esc(iso)}"><div class="hs-day-hd"><span>${shortDay(iso)}${isToday ? ' · Hôm nay' : ''}</span><span class="hs-day-dt">${fmtISO(iso)}</span></div>${tag}</button>`;
+      const dTitle = onDay.length ? `${onDay[0].time} · ${phCompactTopic(onDay[0].secs || [], onDay[0].note)}` : (isRev ? 'Tự ôn BTVN ở nhà' : 'Không có lịch');
+      const dotCls = onDay.length ? (isToday ? 'live' : 'blue') : isRev ? 'warn' : 'off';
+      const mini = onDay.length ? (isToday ? '● Hôm nay' : esc(dSec || 'Học')) : isRev ? 'BTVN' : '—';
+      return `<button type="button" class="hs-day${isToday ? ' today' : ''}${onDay.length ? ' has-cls' : isRev ? ' has-rev' : ''}${isSel ? ' sel' : ''}" data-a="hs-sch-day" data-v="${esc(iso)}" title="${esc(dTitle)}"><div class="hs-day-hd"><span>${shortDay(iso)}</span><span class="hs-day-dt">${fmtISO(iso)}</span></div><div class="hs-day-mini"><i class="hs-day-dot ${dotCls}"></i><span>${mini}</span></div></button>`;
     }).join('');
 
-    const upC = list.filter((x) => !x.done).length, dnC = list.filter((x) => x.done).length;
-    const shown = list.filter((it) => {
+    const upC = upList.length, dnC = doneList.length, stC = staleList.length;
+    const shown = ordered.filter((it) => {
       if (HS.schDay && it.dateISO !== HS.schDay) return false;
-      if (HS.schFilter === 'up') return !it.done;
+      if (HS.schFilter === 'up') return !it.done && String(it.dateISO || '') >= todayISO;
       if (HS.schFilter === 'done') return !!it.done;
+      if (HS.schFilter === 'stale') return !it.done && String(it.dateISO || '') < todayISO;
       return true;
     });
-    const liveSecs = SECS.filter((s) => s.types && s.types.length);
-    const formHtml = HS.schForm ? `<div class="hs-sch-form">
-      <label>Ngày học<input type="date" id="hsSchDate" value="${esc(HS.schDay || isoLocal(dayOff(2)))}"></label>
-      <label>Khung giờ<input type="text" id="hsSchTime" value="19:00–20:30" placeholder="19:00–20:30"></label>
-      <label>Chủ đề chính<select id="hsSchSec">${liveSecs.map((s) => `<option value="${esc(s.sec)}">${esc(s.sec)} · ${esc(s.title)}</option>`).join('')}</select></label>
-      <label>Ghi chú<input type="text" id="hsSchNote" placeholder="Nội dung hoặc dặn dò…"></label>
-      <div style="display:flex;align-items:flex-end;gap:6px"><button type="button" class="btn pri sm" data-a="hs-sch-add">Lưu buổi</button><button type="button" class="btn sm" data-a="hs-sch-form-toggle">Hủy</button></div>
-    </div>` : '';
+    const useCap = !HS.schShowAll && !HS.schDay && HS.schFilter === 'all';
+    const visCards = useCap ? shown.slice(0, 5) : shown;
 
-    const cards = shown.map((it) => {
+    const cards = visCards.map((it) => {
       const s0 = (it.secs || [])[0] || '14.2', sm = secMeta(s0);
       const firstCode = sm && sm.types && sm.types[0] ? sm.types[0].code : '';
-      const stDot = it.done ? 'ok' : it.dateISO === todayISO ? 'live' : 'warn';
-      const stTxt = it.done ? 'Đã học' : it.dateISO === todayISO ? 'Hôm nay' : 'Sắp tới';
-      const tags = (it.secs || []).map((s) => { const m = secMeta(s); return `<span class="hs-code">${esc(s)}</span><span style="color:#475569;font-weight:500">${esc(m ? m.title : '')}</span>`; }).join(' ');
+      const isStale = !it.done && String(it.dateISO || '') < todayISO;
+      const isToday = !it.done && it.dateISO === todayISO;
+      const stCls = it.done ? 'is-ok' : isToday ? 'is-live' : isStale ? 'is-stale' : 'is-up';
+      const stTxt = it.done ? '✓ Đã học' : isToday ? '● Hôm nay' : isStale ? '○ Chưa cập nhật' : '● Sắp tới';
+      const compactTitle = phCompactTopic(it.secs || [], it.note);
+      const fullTip = (it.secs || []).map((s) => `${s} · ${(secMeta(s) || {}).title || ''}`).join(' | ') + (it.note ? ` — ${it.note}` : '');
       const cwList = it.classwork || [];
       const hwList = it.hwItems || [];
       const hasDetails = !!(it.done && (cwList.length || hwList.length || it.zeroQNote));
@@ -9377,10 +9385,11 @@
       if (hasDetails) {
         const cwOk = cwList.reduce((a, x) => a + (x.ok || 0), 0);
         const cwTot = cwList.reduce((a, x) => a + (x.qCount || 0), 0);
-        const cwMins = cwList.reduce((a, x) => a + (x.mins || 0), 0);
         const hwOkQ = hwList.reduce((a, h) => a + ((h.qs || []).filter((q) => q.st === 'ok').length), 0);
         const hwTotQ = hwList.reduce((a, h) => a + ((h.qs || []).length), 0);
-        summaryStats = `<span class="hs-sch-stats"><span>Trên lớp ${cwOk}/${cwTot} · ${cwMins}p</span><span>BTVN ${hwOkQ}/${hwTotQ} câu</span></span>`;
+        summaryStats = `<span class="hs-sch-stats"><span>Lớp ${cwOk}/${cwTot}</span><span>BTVN ${hwOkQ}/${hwTotQ}</span></span>`;
+      } else {
+        summaryStats = `<span class="hs-sch-stats"><span>${esc(viDayName(it.dateISO))} · ${esc(it.time)}</span></span>`;
       }
 
       let extraHtml = '';
@@ -9476,20 +9485,17 @@
         </div>`;
       }
 
-      const rowClick = hasDetails ? `clickable" data-a="hs-sch-open" data-v="${esc(it.id)}` : '"';
-      return `<div class="hs-sch-card${it.done ? ' done' : ''}${isOpen || isPrepOpen ? ' is-open' : ''}">
-        <div class="hs-sch-row">
-          <div class="hs-sch-row ${rowClick}" style="flex:1 1 360px;min-width:0">
-            <div class="hs-sch-date"><b>${esc(fmtISO(it.dateISO))}</b><small>${esc(shortDay(it.dateISO))}</small></div>
-            <div class="hs-sch-main">
-              <div class="hs-sch-top"><span class="hs-dot ${stDot}"></span><span>${stTxt}</span><span>· ${esc(viDayName(it.dateISO))} ${esc(it.time)}</span></div>
-              <div class="hs-sch-top">${tags}</div>
-              ${it.note ? `<div class="hs-row-sub">${esc(it.note)}</div>` : ''}
-            </div>
+      const rowClick = hasDetails ? 'clickable" data-a="hs-sch-open" data-v="' + esc(it.id) + '"' : '"';
+      return `<div class="hs-sch-card${it.done ? ' done' : ''}${isStale ? ' is-stale' : ''}${isOpen || isPrepOpen ? ' is-open' : ''}">
+        <div class="hs-sch-row is-slim">
+          <div class="hs-sch-line ${rowClick} title="${esc(fullTip)}">
+            <span class="hs-sch-date"><b>${esc(fmtISO(it.dateISO))}</b> <small>${esc(shortDay(it.dateISO))}</small></span>
+            <span class="hs-sch-st ${stCls}">${stTxt}</span>
+            <span class="hs-sch-topic">${esc(compactTitle)}</span>
             ${summaryStats}
           </div>
           <div class="hs-row-acts">
-            ${!it.done && it.dateISO === todayISO
+            ${isToday
               ? `<button type="button" class="hs-link" data-a="hs-sch-prep" data-v="${esc(it.id)}">${isPrepOpen ? 'Tài liệu ▴' : 'Tài liệu ▾'}</button><button type="button" class="hs-join-btn" data-a="hs-tab" data-v="live">Vào buổi</button>`
               : hasDetails
                 ? `<button type="button" class="hs-link" data-a="hs-sch-open" data-v="${esc(it.id)}">${isOpen ? 'Thu gọn ▴' : 'Chi tiết ▾'}</button>`
@@ -9500,17 +9506,22 @@
       </div>`;
     }).join('');
 
-    const schHwCard = snap.hw.length ? `<section class="hs-card" style="margin-top:12px">
-      <div class="hs-card-h"><h2>📝 Bài tập về nhà hiện tại (${snap.hw.length})</h2><button type="button" class="hs-link" data-a="hs-tab" data-v="home">Về Tổng quan ›</button></div>
-      ${hsHwSectionHtml(snap)}
-    </section>` : '';
-    return `<section class="hs-sch-topcard">${hero}${prepStrip}<div class="hs-week" aria-label="Lịch trong tuần">${weekDays}</div></section>
+    const moreSchBtn = (useCap && shown.length > 5) || HS.schShowAll
+      ? (shown.length > 5 ? `<div class="ph-more-wrap"><button type="button" class="ph-more-btn" data-a="hs-sch-more">${HS.schShowAll ? 'Thu gọn ▴' : `Xem thêm ${shown.length - 5} buổi ▾`}</button></div>` : '')
+      : '';
+    const hwDoneC = snap.hw.filter((h) => (HS.hwAns[h.id] || {}).ok).length;
+    const schHwBar = snap.hw.length ? `<div class="hs-sch-hwbar">
+      <span>📝 <b>BTVN đang chờ:</b> ${snap.hw.length} bài${hwDoneC ? ` (${hwDoneC}/${snap.hw.length} đã đúng)` : ''}</span>
+      <button type="button" class="hs-link" data-a="hs-tab" data-v="home">Mở làm bài ở Tổng quan ›</button>
+    </div>` : '';
+    return `<section class="hs-sch-topcard">${hero}${prepStrip}<div class="hs-week is-slim" aria-label="Lịch trong tuần">${weekDays}</div></section>
       <section class="hs-card">
         <div class="hs-sch-head">
           <div class="hs-tabs">
-            <button type="button" class="hs-tab${HS.schFilter === 'all' ? ' on' : ''}" data-a="hs-sch-filter" data-v="all">Tất cả (${list.length})</button>
+            <button type="button" class="hs-tab${HS.schFilter === 'all' ? ' on' : ''}" data-a="hs-sch-filter" data-v="all">Tất cả (${ordered.length})</button>
             <button type="button" class="hs-tab${HS.schFilter === 'up' ? ' on' : ''}" data-a="hs-sch-filter" data-v="up">Sắp tới (${upC})</button>
             <button type="button" class="hs-tab${HS.schFilter === 'done' ? ' on' : ''}" data-a="hs-sch-filter" data-v="done">Đã học (${dnC})</button>
+            ${stC > 0 ? `<button type="button" class="hs-tab${HS.schFilter === 'stale' ? ' on' : ''}" data-a="hs-sch-filter" data-v="stale">Chưa cập nhật (${stC})</button>` : ''}
           </div>
           <div class="hs-row-acts">
             ${HS.schDay ? `<button type="button" class="hs-qbtn" data-a="hs-sch-day" data-v="${esc(HS.schDay)}">Ngày ${esc(fmtISO(HS.schDay))} ×</button>` : ''}
@@ -9518,7 +9529,8 @@
           </div>
         </div>
         <div class="hs-sch-list">${cards || '<div class="hint">Không có buổi học nào trong bộ lọc này.</div>'}</div>
-      </section>${schHwCard}`;
+        ${moreSchBtn}
+      </section>${schHwBar}`;
   }
   function hsSkillDetailHtml(r) {
     const ch15 = isCh15Code(r.code);
@@ -11340,8 +11352,9 @@
         }
         else if (v === 'sol') st.showSol = !st.showSol;
         saveHsHw(); renderStudent();
-      } else if (a === 'hs-sch-filter') { HS.schFilter = v || 'all'; renderStudent(); }
+      } else if (a === 'hs-sch-filter') { HS.schFilter = v || 'all'; HS.schShowAll = false; renderStudent(); }
       else if (a === 'hs-sch-day') { HS.schDay = HS.schDay === v ? null : v; renderStudent(); }
+      else if (a === 'hs-sch-more') { HS.schShowAll = !HS.schShowAll; renderStudent(); }
       else if (a === 'hs-sch-form-toggle' || a === 'hs-sch-add' || a === 'hs-sch-done' || a === 'hs-sch-del') {
         return;
       } else if (a === 'hs-wait-try') {
@@ -11414,11 +11427,11 @@
       } else if (a === 'hs-prep-toggle') {
         HS.prepOpen = !HS.prepOpen; renderStudent();
       } else if (a === 'hs-sch-prep') {
-        HS.schPrepOpen = HS.schPrepOpen === v ? null : (v || null); renderStudent();
+        HS.schPrepOpen = HS.schPrepOpen === v ? null : (v || null); HS.schOpen = null; renderStudent();
       } else if (a === 'hs-open-prep') {
         HS.tab = 'schedule'; HS.prepOpen = true; HS.pad = false; renderStudent();
       } else if (a === 'hs-sch-open') {
-        HS.schOpen = HS.schOpen === v ? null : v; HS.schPin = null; renderStudent();
+        HS.schOpen = HS.schOpen === v ? null : v; HS.schPrepOpen = null; HS.schPin = null; renderStudent();
       } else if (a === 'hs-sch-pin') {
         HS.schPin = (!v || HS.schPin === v) ? null : v; renderStudent();
       } else if (a === 'hs-sch-qst') {
