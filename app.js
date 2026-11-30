@@ -8,7 +8,7 @@
   const QSP = new URLSearchParams(location.search);
   const ROLE = QSP.get('role') === 'hs' ? 'hs' : QSP.get('role') === 'ph' ? 'ph' : 'gv';
   const LV = ['Easy', 'Medium', 'Hard'];
-  const ASSET_VER = 'next85';
+  const ASSET_VER = 'next86';
   const KEY = 'm3_v5plus_demo_v1';
   const MSG_KEY = 'm3v5plus_msg';
   function safeSetItem(k, v) {
@@ -8265,7 +8265,8 @@
     livePlan: [], liveDetour: false, roadOpen: true, followSync: true,
     studySec: '14.2', studyCode: '', studyMode: 'learn', studyLp: {}, studyLs: {}, studyWi: {}, studyWe: {}, studyFmSel: {}, studyFmVar: {},
     hwOpen: null, hwAns: {}, schFilter: 'all', schDay: null, schForm: false,
-    schOpen: null, schPrepOpen: null, prepOpen: true, schPin: null, skCh: 'all', skFilter: 'all', skSearch: '', skSel: null, skPin: null, qModal: null, qmSimSt: {}, etOpen: false, uiScale: 100,
+    schOpen: null, schPrepOpen: null, prepOpen: false, schPin: null, skCh: 'all', skFilter: 'all', skSearch: '', skSel: null, skPin: null, qModal: null, qmSimSt: {}, etOpen: false, uiScale: 100,
+    homeChSel: null, homeChFilter: 'all', revExpanded: false, planExpanded: false, planPick: null, backTab: 'home',
     liveView: null, livePracSec: '', livePracCode: '', livePracLv: 'Easy', livePracIdx: 0, livePracSt: {}, localPadQ: null,
   };
   try {
@@ -8736,23 +8737,22 @@
     return { total: all.length, all, learned, unlearned, weak, review, bySec, map };
   }
   function hsNavHtml(snap, skSum) {
-    const sum = skSum || buildSkillSummary(snap);
     const hasLive = !!(HS.livePane || HS.q);
     const liveBadge = hasLive ? '<span class="hs-cnt">Live</span>' : '';
     const hwBadge = snap.hw.length ? `<span class="hs-cnt">${snap.hw.length}</span>` : '';
-    const skBadge = `<span class="hs-cnt">${sum.learned.length}/${sum.total}</span>`;
     const stCls = hasLive ? 'live' : 'home';
     const stTxt = hasLive ? 'Đang học' : 'Tự ôn';
     const scaleBtn = `<button type="button" class="hs-qbtn" data-a="hs-ui-scale" title="Phóng to/thu nhỏ chữ hiển thị">🔍 ${HS.uiScale || 100}%</button>`;
     const padBtn = HS.q ? `<button type="button" class="sb-launch-btn" data-a="hs-pad" title="Phóng to Câu hỏi + Bảng nháp để viết và đồng bộ với giáo viên">Bảng nháp</button>` : '';
+    const isSub = HS.tab === 'study' || HS.tab === 'skills';
+    const homeOn = HS.tab === 'home' || (isSub && HS.backTab !== 'schedule');
+    const schOn = HS.tab === 'schedule' || (isSub && HS.backTab === 'schedule');
     return `<nav class="hs-nav" aria-label="Portal học sinh">
       <div class="hs-brand"><span>${esc(snap.studentName)}</span><span class="hs-st ${stCls}"><span class="hs-dot ${hasLive ? 'live' : 'mut'}"></span>${stTxt}</span></div>
       <div class="hs-tabs" role="tablist">
-        <button type="button" class="hs-tab${HS.tab === 'home' ? ' on' : ''}" data-a="hs-tab" data-v="home">Tổng quan${hwBadge}</button>
-        <button type="button" class="hs-tab${HS.tab === 'skills' ? ' on' : ''}" data-a="hs-tab" data-v="skills">Skills${skBadge}</button>
-        <button type="button" class="hs-tab${HS.tab === 'schedule' ? ' on' : ''}" data-a="hs-tab" data-v="schedule">Lịch học</button>
-        <button type="button" class="hs-tab${HS.tab === 'live' ? ' on' : ''}" data-a="hs-tab" data-v="live">Trong buổi${liveBadge}</button>
-        <button type="button" class="hs-tab${HS.tab === 'study' ? ' on' : ''}" data-a="hs-tab" data-v="study">Tự ôn</button>
+        <button type="button" class="hs-tab${homeOn ? ' on' : ''}" data-a="hs-tab" data-v="home">Tổng quan</button>
+        <button type="button" class="hs-tab${schOn ? ' on' : ''}" data-a="hs-tab" data-v="schedule">Lịch &amp; BTVN${hwBadge}</button>
+        <button type="button" class="hs-tab${HS.tab === 'live' ? ' on' : ''}" data-a="hs-tab" data-v="live">Vào buổi${liveBadge}</button>
       </div>
       <div class="hs-row-acts" style="margin-left:auto">${scaleBtn}${padBtn}</div>
     </nav>`;
@@ -8824,9 +8824,122 @@
       <div class="prompt">${ki.s}</div>${tb.fm ? `<div class="fm-box">${tb.fm}</div>` : ''}${ki.e ? `<div class="prompt hint">${ki.e}</div>` : ''}${n ? stepsHtml(ki.st, k) : ''}${ctrls}</div>
       ${ki.f ? `<div class="fig svgfig" data-k="${k}">${ki.f}</div>` : ''}</div>`;
   }
+  function hsPlanBeadsHtml(planItems, maxDefault) {
+    const items = Array.isArray(planItems) ? planItems : [];
+    if (!items.length) return '';
+    const limit = maxDefault || 12;
+    const cap = HS.planExpanded ? items.length : limit;
+    const vis = items.slice(0, cap);
+    const groups = [];
+    vis.forEach((it, idx) => {
+      const sec = it.sec || '';
+      const last = groups[groups.length - 1];
+      if (!last || last.sec !== sec) groups.push({ sec, list: [{ it, n: idx + 1 }] });
+      else last.list.push({ it, n: idx + 1 });
+    });
+    const groupsHtml = groups.map((g) => {
+      const secLabel = phSecName(g.sec);
+      const dots = g.list.map(({ it, n }) => {
+        const meta = TYPE[it.code] || {};
+        const subTv = meta.tv || '';
+        const isPick = HS.planPick === it.code;
+        return `<div class="hs-pilw">
+          <button type="button" class="hs-pb-dot${it.done ? ' done' : ''}${isPick ? ' pin' : ''}" data-a="hs-plan-pick" data-v="${esc(it.code)}" aria-label="${esc((it.sec ? it.sec + ' ' : '') + (it.title || it.code))}">${it.done ? '✓' : n}</button>
+          <div class="hs-pill-pop" role="tooltip">
+            <div class="hs-pop-hd"><span>${esc(it.sec)} · Dạng ${n}</span><span>${it.done ? 'Đã học ✓' : 'Chưa học'}</span></div>
+            <div>${esc(it.title || meta.t || it.code)}</div>
+            ${subTv ? `<div class="hs-pop-note" style="color:#cbd5e1">${esc(subTv)}</div>` : ''}
+            <div class="hs-pop-hint">Bấm hạt để mở Learn / Ví dụ</div>
+          </div>
+        </div>`;
+      }).join('');
+      return `<div class="hs-pb-grp"><span class="hs-pb-sec" title="${esc(g.sec)} · ${esc(secLabel)}"><b>${esc(g.sec)}</b><span>${esc(secLabel)}</span></span><div class="hs-pb-dots">${dots}</div></div>`;
+    }).join('');
+    const more = items.length > limit
+      ? `<button type="button" class="hs-plan-more" data-a="hs-plan-more">${HS.planExpanded ? 'Thu gọn ▴' : `+${items.length - cap} hạt nữa ▾`}</button>`
+      : '';
+    const pIdx = HS.planPick ? items.findIndex((x) => x.code === HS.planPick) : -1;
+    let pinHtml = '';
+    if (pIdx >= 0) {
+      const picked = items[pIdx];
+      const pMeta = TYPE[picked.code] || {};
+      const pickedTv = pMeta.tv || '';
+      pinHtml = `<div class="hs-plan-pin">
+        <div class="hs-plan-pin-l"><span class="hs-pb-dot sm${picked.done ? ' done' : ''}">${picked.done ? '✓' : (pIdx + 1)}</span><span class="hs-code">${esc(picked.sec)}</span><b>${esc(picked.title || pMeta.t || picked.code)}</b>${pickedTv ? `<span class="hs-plan-pin-sub">· ${esc(pickedTv)}</span>` : ''}</div>
+        <div class="hs-row-acts">
+          <button type="button" class="hs-qbtn is-pri" data-a="hs-open-study" data-s="${esc(picked.sec)}" data-v="${esc(picked.code)}" data-m="learn">Learn</button>
+          <button type="button" class="hs-qbtn" data-a="hs-open-study" data-s="${esc(picked.sec)}" data-v="${esc(picked.code)}" data-m="we">Ví dụ</button>
+          <button type="button" class="hs-link mut" data-a="hs-plan-pick" data-v="">Đóng ×</button>
+        </div>
+      </div>`;
+    }
+    return `<div class="hs-plan-beads">${groupsHtml}${more}</div>${pinHtml}`;
+  }
+  function hsHwSectionHtml(snap) {
+    const hwSecs = [...new Set(snap.hw.map((h) => h.sec).filter(Boolean))];
+    hwSecs.forEach((sec) => { if (!(window.M3P && window.M3P[sec])) ensurePack(sec, () => { if (ROLE === 'hs') renderStudent(); }); });
+    if (!snap.hw.length) {
+      return '<div class="hint">Chưa có BTVN mới được giao. Em có thể xem lại phần <b>Cần xem lại</b> hoặc <b>Lộ trình 24 Chương</b> bên dưới.</div>';
+    }
+    const selHw = (HS.hwSel && snap.hw.find((h) => h.id === HS.hwSel)) || (HS.hwOpen && snap.hw.find((h) => h.id === HS.hwOpen)) || snap.hw[0];
+    const beads = snap.hw.map((h, idx) => {
+      const st = HS.hwAns[h.id] || {};
+      const cls = st.ok ? ' ok' : (st.fb && st.fb.k === 'bad') ? ' bad' : '';
+      const active = selHw && selHw.id === h.id ? ' on' : '';
+      const stIc = st.ok ? ' ✓' : (st.fb && st.fb.k === 'bad') ? ' !' : '';
+      const meta = TYPE[h.code] || {};
+      return `<button type="button" class="hs-hw-bead${cls}${active}" data-a="hs-hw-select" data-v="${esc(h.id)}" title="${esc(h.sec)} · ${esc(meta.t || h.code)}">Bài ${idx + 1} · ${esc(h.sec)}${stIc}</button>`;
+    }).join('');
+
+    let activeCard = '';
+    if (selHw) {
+      const h = selHw, idx = snap.hw.indexOf(selHw);
+      const T = findT(h.sec, h.code);
+      const q = T ? allQs(T).find((x) => x.id === h.id) : null;
+      const meta = TYPE[h.code] || {};
+      if (!q) {
+        activeCard = `<div class="hs-hw-card"><div><b>Bài ${idx + 1}</b> · <span class="hs-code">${esc(h.sec)}</span> ${esc(meta.t || '')}</div><div class="hint">Đang tải đề bài…</div></div>`;
+      } else {
+        const isOpen = HS.hwOpen === h.id;
+        const st = HS.hwAns[h.id] || {};
+        const m = q.mode || 'pair';
+        const statusBadge = st.ok ? '<span class="hs-pill ok">Đã làm đúng</span>' : st.fb && st.fb.k === 'bad' ? '<span class="hs-pill warn">Thử lại</span>' : '';
+        let workArea = '';
+        if (isOpen) {
+          if (m === 'mcq') {
+            workArea = `<div class="${mcqWrapCls(q.mcq)}">${(q.mcq || []).map((o) => {
+              const cls = st.pick === o.id ? (o.correct ? 'ok' : 'bad') : '';
+              const showWhy = st.pick === o.id && o.why;
+              return `<div class="mcq-item"><button type="button" class="opt ${cls}" data-a="hs-hw-opt" data-hwid="${esc(h.id)}" data-v="${esc(o.id)}"><span class="oid">${esc(String(o.id).toUpperCase())}</span><span>${o.lead || ''}${o.body}</span></button>${showWhy ? `<div class="why">${o.why}</div>` : ''}</div>`;
+            }).join('')}</div>`;
+          } else if (m === 'open' || m === 'draw') {
+            workArea = `<div class="selfbox">${m === 'draw' ? 'Làm trên giấy hoặc nháp rồi đối chiếu đáp án.' : 'Làm ra giấy rồi đối chiếu đáp án.'}</div><div class="acts"><button type="button" class="btn ok sm" data-a="hs-hw-self" data-hwid="${esc(h.id)}" data-v="ok">✓ Em làm đúng</button><button type="button" class="btn sm" data-a="hs-hw-self" data-hwid="${esc(h.id)}" data-v="sol">Xem đáp án</button></div>${st.showSol ? `<div class="fb ok">Đáp án: ${q.ans || '—'}</div>` : ''}`;
+          } else {
+            const vals = Array.isArray(st.vals) ? st.vals : [];
+            const ins = hsMultiInputsHtml(q, vals, 'hwi', h.id);
+            workArea = `<div class="ans">${ins}<button type="button" class="btn pri sm" data-a="hs-hw-chk" data-v="${esc(h.id)}">Kiểm tra</button></div>${st.fb ? `<div class="fb ${st.fb.k}">${esc(st.fb.t)}</div>` : ''}`;
+          }
+        }
+        activeCard = `<div class="hs-hw-card">
+          <div class="hs-row-t"><b>Bài ${idx + 1}</b><span class="hs-code">${esc(h.sec)}</span><span>${esc(meta.t || '')}</span>${statusBadge}</div>
+          <div class="hs-hw-prev">${q.p || ''}${(q.eq || []).map((e) => `<div class="eq">${e}</div>`).join('')}${q.fig ? `<div class="qfig" style="max-width:300px;margin-top:6px">${q.fig}</div>` : ''}</div>
+          <div class="acts" style="gap:6px"><button type="button" class="hs-qbtn" data-a="hs-hw-open" data-v="${esc(h.id)}">${isOpen ? 'Thu gọn' : 'Làm bài này'}</button><button type="button" class="hs-link" data-a="hs-open-study" data-s="${esc(h.sec)}" data-v="${esc(h.code)}" data-m="learn">Learn</button><button type="button" class="hs-link mut" data-a="hs-open-study" data-s="${esc(h.sec)}" data-v="${esc(h.code)}" data-m="we">Ví dụ</button></div>
+          ${workArea}
+        </div>`;
+      }
+    }
+    return `<div class="hs-hw-beads">${beads}</div>${activeCard}`;
+  }
   function hsHomePortalHtml(snap, skSum) {
     const sum = skSum || buildSkillSummary(snap);
+    const hsStu = hsRosterStudent() || { id: hsStudentId(), name: snap.studentName || 'Học sinh' };
+    const sch = hsScheduleOf(snap);
+    const todayISO = isoLocal(new Date());
+    const nextCls = sch.find((it) => !it.done && it.dateISO >= todayISO) || sch.find((it) => !it.done);
+    const doneSch = sch.filter((it) => it && it.done).slice().sort((a, b) => String(b.dateISO).localeCompare(String(a.dateISO)));
+    const lastDone = doneSch[0] || null;
     const prev = snap.prevHw[0];
+
     const byCode = {};
     snap.log.forEach((e) => {
       if (!e || !e.code) return;
@@ -8843,14 +8956,6 @@
       return rowHtml(it.sec, it.code, meta.t || it.code, meta.tv || '', ok ? 'ok' : 'warn', `${it.ok}/${it.n} đúng`, ok ? 'ok' : 'warn');
     }).join('');
 
-    const prevRows = prev && prev.items ? prev.items.map((it) => {
-      const meta = TYPE[it.code] || {};
-      const pct = it.done ? Math.round((it.right / it.done) * 100) : 0;
-      const good = it.done >= it.n && pct >= 70;
-      const badgeTxt = it.done ? `${it.right}/${it.done} (${pct}%)` : (it.n > 0 ? `Chưa làm (${it.n} câu)` : 'Chưa làm');
-      return rowHtml(it.sec, it.code, meta.t || it.code, meta.tv || '', good ? 'ok' : 'warn', badgeTxt, good ? 'ok' : 'warn');
-    }).join('') : '<div class="hint">Chưa có dữ liệu buổi trước.</div>';
-
     const flagItems = Object.values(snap.flags).filter((f) => f && !f.checked);
     const revSeen = new Set();
     const revList = [];
@@ -8864,68 +8969,26 @@
         revList.push({ code: it.code, sec: it.sec, note, kind: 'weak' });
       }
     });
-    const revRows = revList.map((r) => {
+    const revCap = HS.revExpanded ? revList.length : 3;
+    const revRows = revList.slice(0, revCap).map((r) => {
       const meta = TYPE[r.code] || {};
       return rowHtml(r.sec, r.code, meta.t || r.code, r.note, r.kind === 'flag' ? 'flag' : 'warn', r.kind === 'flag' ? 'GV nhắc ôn' : 'Cần ôn', r.kind === 'flag' ? 'bad' : 'warn');
     }).join('');
+    const revMoreBtn = revList.length > 3
+      ? `<div style="margin-top:8px"><button type="button" class="hs-link" data-a="hs-rev-more">${HS.revExpanded ? 'Thu gọn ▴' : `Xem thêm ${revList.length - 3} mục cần xem lại ▾`}</button></div>`
+      : '';
 
-    const hwSecs = [...new Set(snap.hw.map((h) => h.sec).filter(Boolean))];
-    hwSecs.forEach((sec) => { if (!(window.M3P && window.M3P[sec])) ensurePack(sec, () => { if (ROLE === 'hs') renderStudent(); }); });
-    const hwCards = snap.hw.map((h, idx) => {
-      const T = findT(h.sec, h.code);
-      const q = T ? allQs(T).find((x) => x.id === h.id) : null;
-      const meta = TYPE[h.code] || {};
-      if (!q) return `<div class="hs-hw-card"><div><b>Bài ${idx + 1}</b> · <span class="hs-code">${esc(h.sec)}</span> ${esc(meta.t || '')}</div><div class="hint">Đang tải đề bài…</div></div>`;
-      const isOpen = HS.hwOpen === h.id;
-      const st = HS.hwAns[h.id] || {};
-      const m = q.mode || 'pair';
-      const statusBadge = st.ok ? '<span class="hs-pill ok">Đã làm đúng</span>' : st.fb && st.fb.k === 'bad' ? '<span class="hs-pill warn">Thử lại</span>' : '';
-      let workArea = '';
-      if (isOpen) {
-        if (m === 'mcq') {
-          workArea = `<div class="${mcqWrapCls(q.mcq)}">${(q.mcq || []).map((o) => {
-            const cls = st.pick === o.id ? (o.correct ? 'ok' : 'bad') : '';
-            const showWhy = st.pick === o.id && o.why;
-            return `<div class="mcq-item"><button type="button" class="opt ${cls}" data-a="hs-hw-opt" data-hwid="${esc(h.id)}" data-v="${esc(o.id)}"><span class="oid">${esc(String(o.id).toUpperCase())}</span><span>${o.lead || ''}${o.body}</span></button>${showWhy ? `<div class="why">${o.why}</div>` : ''}</div>`;
-          }).join('')}</div>`;
-        } else if (m === 'open' || m === 'draw') {
-          workArea = `<div class="selfbox">${m === 'draw' ? 'Làm trên giấy hoặc nháp rồi đối chiếu đáp án.' : 'Làm ra giấy rồi đối chiếu đáp án.'}</div><div class="acts"><button type="button" class="btn ok sm" data-a="hs-hw-self" data-hwid="${esc(h.id)}" data-v="ok">✓ Em làm đúng</button><button type="button" class="btn sm" data-a="hs-hw-self" data-hwid="${esc(h.id)}" data-v="sol">Xem đáp án</button></div>${st.showSol ? `<div class="fb ok">Đáp án: ${q.ans || '—'}</div>` : ''}`;
-        } else {
-          const vals = Array.isArray(st.vals) ? st.vals : [];
-          const ins = hsMultiInputsHtml(q, vals, 'hwi', h.id);
-          workArea = `<div class="ans">${ins}<button type="button" class="btn pri sm" data-a="hs-hw-chk" data-v="${esc(h.id)}">Kiểm tra</button></div>${st.fb ? `<div class="fb ${st.fb.k}">${esc(st.fb.t)}</div>` : ''}`;
-        }
-      }
-      return `<div class="hs-hw-card">
-        <div class="hs-row-t"><b>Bài ${idx + 1}</b><span class="hs-code">${esc(h.sec)}</span><span>${esc(meta.t || '')}</span>${statusBadge}</div>
-        <div class="hs-hw-prev">${q.p || ''}${(q.eq || []).map((e) => `<div class="eq">${e}</div>`).join('')}${q.fig ? `<div class="qfig" style="max-width:300px;margin-top:6px">${q.fig}</div>` : ''}</div>
-        <div class="acts" style="gap:6px"><button type="button" class="hs-qbtn" data-a="hs-hw-open" data-v="${esc(h.id)}">${isOpen ? 'Thu gọn' : 'Làm bài này'}</button><button type="button" class="hs-link" data-a="hs-open-study" data-s="${esc(h.sec)}" data-v="${esc(h.code)}" data-m="learn">Learn</button><button type="button" class="hs-link mut" data-a="hs-open-study" data-s="${esc(h.sec)}" data-v="${esc(h.code)}" data-m="we">Ví dụ</button></div>
-        ${workArea}
-      </div>`;
-    }).join('');
-
-    const sch = hsScheduleOf(snap);
-    const todayISO = isoLocal(new Date());
-    const nextCls = sch.find((it) => !it.done && it.dateISO >= todayISO) || sch.find((it) => !it.done);
     const nextStrip = nextCls ? (() => {
       const s0 = (nextCls.secs || [])[0] || '14.3', sm = secMeta(s0);
       const isToday = nextCls.dateISO === todayISO;
       const firstCode = sm && sm.types && sm.types[0] ? sm.types[0].code : '';
       const acts = isToday
         ? `<button type="button" class="hs-qbtn" data-a="hs-open-prep">Tài liệu chuẩn bị</button><button type="button" class="hs-join-btn" data-a="hs-tab" data-v="live">Vào buổi ›</button>`
-        : `${firstCode ? `<button type="button" class="hs-link" data-a="hs-open-study" data-s="${esc(s0)}" data-v="${esc(firstCode)}" data-m="learn">Xem trước Learn</button>` : ''}<button type="button" class="hs-link mut" data-a="hs-tab" data-v="schedule">Lịch học ›</button>`;
+        : `${firstCode ? `<button type="button" class="hs-link" data-a="hs-open-study" data-s="${esc(s0)}" data-v="${esc(firstCode)}" data-m="learn">Xem trước Learn</button>` : ''}<button type="button" class="hs-link mut" data-a="hs-tab" data-v="schedule">Lịch &amp; BTVN ›</button>`;
       return `<div class="hs-next-strip"><div class="hs-next-info"><span class="hs-dot ${isToday ? 'live' : 'blue'}"></span><span><b>${isToday ? 'Buổi hôm nay:' : 'Buổi tới:'}</b> ${isToday ? 'Hôm nay' : esc(viDayName(nextCls.dateISO))}, ${esc(fmtISO(nextCls.dateISO))} · ${esc(nextCls.time)}</span><span class="hs-code">${esc(s0)}</span><span>${esc(sm ? sm.title : (nextCls.note || ''))}</span></div><div class="hs-row-acts">${acts}</div></div>`;
     })() : '';
 
     const et = hsEntranceTestOf();
-    const kpiStrip = `<div class="hs-kpi-grid">
-      <button type="button" class="hs-kpi" data-a="hs-et-toggle"><span class="hs-kpi-lbl"><span class="hs-dot blue"></span>Entrance Test</span><span class="hs-kpi-val">${et.score != null ? `${et.score}/${et.total} <small style="font-size:14px;color:#64748b">(${et.pct}%)</small>` : 'Chưa đánh giá'}</span><span class="hs-kpi-sub">${esc(et.band)}${et.topics && et.topics.length ? ` · ${HS.etOpen ? 'Thu gọn' : 'Xem chi tiết'}` : ''}</span></button>
-      <button type="button" class="hs-kpi" data-a="hs-go-skills" data-v="weak"><span class="hs-kpi-lbl"><span class="hs-dot bad"></span>Skill yếu</span><span class="hs-kpi-val">${sum.weak.length} kỹ năng</span><span class="hs-kpi-sub">Độ chính xác &lt; 70%</span></button>
-      <button type="button" class="hs-kpi" data-a="hs-go-skills" data-v="weak"><span class="hs-kpi-lbl"><span class="hs-dot warn"></span>Cần ôn lại</span><span class="hs-kpi-val">${revList.length} mục</span><span class="hs-kpi-sub">Cờ GV &amp; lỗi buổi trước</span></button>
-      <button type="button" class="hs-kpi" data-a="hs-go-skills" data-v="locked"><span class="hs-kpi-lbl"><span class="hs-dot mut"></span>Skill chưa học</span><span class="hs-kpi-val">${sum.unlearned.length}/${sum.total}</span><span class="hs-kpi-sub">Đã mở ${sum.learned.length} skill trên app</span></button>
-    </div>`;
-
-    const etMinis = (et.topics || []).map((t) => `<span class="hs-et-mini"><span class="hs-dot ${t.lv}"></span>${esc(t.sec)} · ${t.pct}%</span>`).join('');
     const etTopicsHtml = (et.topics || []).map((t) => {
       const sk = sum.map[t.code];
       const action = sk && sk.learned
@@ -8937,42 +9000,166 @@
         <div class="hs-et-foot"><span>${esc(t.note)}</span>${action}</div>
       </div>`;
     }).join('');
-    const etCard = `<section class="hs-card hs-et-card">
-      <div class="hs-et-barline">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <b style="font-size:13.5px;color:#0f172a">Entrance Test</b>
-          <span class="hs-pill ${et.score != null ? 'ok' : ''}">${et.score != null ? `${et.score}/${et.total} · ${et.pct}%` : 'Chưa đánh giá'}</span>
-          ${et.date ? `<span style="font-size:12px;color:#64748b">${esc(et.date)} · ${esc(et.dur)}</span>` : ''}
-        </div>
-        ${et.topics && et.topics.length ? `<div class="hs-et-minis">${etMinis}<button type="button" class="hs-link" data-a="hs-et-toggle">${HS.etOpen ? 'Thu gọn ▴' : 'Chi tiết ▾'}</button></div>` : ''}
+
+    const chSums = SYLLABUS24.map((ch) => ({ ch, m: chapterSummaryFor(ch, hsStu, sum) }));
+    const chStarted = chSums.filter((x) => x.m.status !== 'todo').length;
+    const chDone = chSums.filter((x) => x.m.status === 'done').length;
+    const chRev = chSums.filter((x) => x.m.status === 'review').length;
+    const chActive = Math.max(0, chStarted - chDone - chRev);
+    const chTodo = SYLLABUS24.length - chStarted;
+
+    const tNote = (hsStu && hsStu.teacherNote) || snap.teacherNote || (hsStudentId() === 'stu_phuc' ? 'Nền tảng tốt; cần nhắc đảo chiều dấu khi chia số âm và kiểm tra dấu Δ khi c < 0.' : '');
+    const noteStrip = tNote ? `<div class="hs-note-strip"><b>📌 Lời dặn giáo viên:</b><span>${esc(tNote)}</span></div>` : '';
+
+    const miniMeta = `<section class="hs-card hs-mini-meta-card">
+      <div class="hs-mini-meta">
+        <button type="button" class="hs-meta-btn" data-a="hs-et-toggle"><span class="hs-dot blue"></span><b>Đầu vào:</b> ${et.score != null ? `${et.score}/${et.total} (${et.pct}%)` : 'Chưa thi'}${et.topics && et.topics.length ? ` <span>${HS.etOpen ? '▴' : '▾'}</span>` : ''}</button>
+        <span class="hs-meta-pill"><span class="hs-dot ok"></span><b>${chStarted}/24</b> chương (${sum.learned.length}/${sum.total} kỹ năng)</span>
+        <span class="hs-meta-pill"><span class="hs-dot ${revList.length ? 'warn' : 'ok'}"></span><b>${revList.length}</b> mục cần xem</span>
+        <span class="hs-meta-pill"><span class="hs-dot ${snap.hw.length ? 'blue' : 'mut'}"></span><b>${snap.hw.length}</b> câu BTVN</span>
       </div>
-      ${HS.etOpen && et.topics && et.topics.length ? `<div class="hs-et-sum">${esc(et.summary)}</div><div class="hs-et-list">${etTopicsHtml}</div>` : ''}
+      ${HS.etOpen && et.topics && et.topics.length ? `<div class="hs-et-drop"><div class="hs-et-sum">${esc(et.summary)}</div><div class="hs-et-list">${etTopicsHtml}</div></div>` : ''}
     </section>`;
 
-    const unPct = sum.total ? Math.round((sum.learned.length * 100) / sum.total) : 0;
-    const hsStu = hsRosterStudent();
-    const tNote = (hsStu && hsStu.teacherNote) || snap.teacherNote || (hsStudentId() === 'stu_phuc' ? 'Nền tảng tốt; cần nhắc đảo chiều dấu khi chia số âm và kiểm tra dấu Δ khi c < 0.' : '');
-    const noteStrip = tNote ? `<div class="hs-note-strip"><b>📌 Lời dặn giáo viên:</b><span>${esc(tNote)}</span><small>· cập nhật từ giáo viên</small></div>` : '';
-    const hwDueLbl = nextCls ? (nextCls.dateISO === todayISO ? 'trước buổi hôm nay' : `trước buổi ${viDayName(nextCls.dateISO)} (${fmtISO(nextCls.dateISO)})`) : 'buổi tới';
+    // Card A: Nội dung hôm nay / sắp tới dưới dạng hạt GV assign
+    const assignedPlan = hsPlanList(snap, nextCls);
+    const isTodayNext = nextCls && nextCls.dateISO === todayISO;
+    const cardPlanHtml = `<section class="hs-card">
+      <div class="hs-card-h">
+        <h2>${isTodayNext ? '🎯 Nội dung buổi hôm nay' : '📅 Nội dung buổi tới'}</h2>
+        <button type="button" class="hs-link" data-a="hs-tab" data-v="schedule">Xem lịch tuần ›</button>
+      </div>
+      <div class="hs-row-sub" style="margin-bottom:8px">${nextCls ? `${isTodayNext ? 'Hôm nay' : esc(viDayName(nextCls.dateISO))} (${esc(fmtISO(nextCls.dateISO))}) · ${esc(nextCls.time)}` : 'Các dạng giáo viên đã giao chuẩn bị'} · rê chuột hoặc bấm từng hạt để xem nhanh &amp; mở Learn:</div>
+      ${hsPlanBeadsHtml(assignedPlan, 12) || '<div class="hint">Chưa có dạng bài được giao cho buổi tới.</div>'}
+      <div class="hs-row-acts" style="margin-top:10px">
+        ${nextCls && isTodayNext ? '<button type="button" class="hs-join-btn" data-a="hs-tab" data-v="live">Vào buổi ngay ›</button>' : ''}
+        <button type="button" class="hs-qbtn" data-a="hs-open-prep">Tài liệu chuẩn bị</button>
+      </div>
+    </section>`;
 
-    return `${nextStrip}${noteStrip}${kpiStrip}${etCard}<div class="hs-portal-grid">
-      <section class="hs-card">
-        ${todayList.length ? `<div class="hs-subh"><span>Vừa học hôm nay (${todayList.length})</span><small>Cập nhật trực tiếp</small></div><div class="hs-list">${todayRows}</div>` : ''}
-        <div class="hs-subh"><span>Cần ôn lại (${revList.length})</span><small>Ưu tiên xem lại Learn</small></div>
-        <div class="hs-list">${revRows || '<div class="hint">Chưa có mục nào bị đánh dấu cần ôn thêm.</div>'}</div>
-        <div class="hs-subh"><span>Buổi trước đã học</span><div class="hs-row-acts"><small>${prev ? fmtD(prev.date) : ''}</small><button type="button" class="hs-link" data-a="hs-tab" data-v="schedule">Xem dạng viên ›</button></div></div>
-        <div class="hs-list">${prevRows}</div>
-      </section>
-      <section class="hs-card">
-        <div class="hs-card-h"><h2>Bài tập về nhà (${snap.hw.length})</h2><span class="hs-hw-due hs-tag warn">Hạn nộp: ${esc(hwDueLbl)}</span></div>
-        ${hwCards || '<div class="hint">Chưa có BTVN mới được giao. Em có thể mở <b>Learn</b> hoặc <b>Ví dụ</b> bên trái để ôn lại bài cũ.</div>'}
-        <div class="hs-foot-prog">
-          <span>Lộ trình Skills Ch.01–24: <b>${sum.learned.length}/${sum.total}</b> đã mở · <b>${sum.unlearned.length}</b> chưa học</span>
-          <div class="hs-sk-bar"><i style="width:${unPct}%"></i></div>
-          <button type="button" class="hs-link" data-a="hs-go-skills" data-v="all">Bản đồ Skills ›</button>
+    // Card B: Tóm tắt buổi trước + BTVN dạng hạt
+    let lastDoneHtml = '';
+    if (lastDone) {
+      const cwList = lastDone.classwork || [];
+      const cwOk = cwList.reduce((a, x) => a + (x.ok || 0), 0);
+      const cwTot = cwList.reduce((a, x) => a + (x.qCount || 0), 0);
+      const lastTitle = phCompactTopic(lastDone.secs || [], lastDone.note);
+      const lastBalls = [];
+      cwList.forEach((cw) => {
+        (cw.qs || []).forEach((q) => {
+          lastBalls.push(`<button type="button" class="hs-qball ${q.ok ? 'ok' : 'bad'}" data-a="hs-qm-open" data-sec="${esc(cw.sec)}" data-code="${esc(cw.code)}" data-st="${q.ok ? 'ok' : 'bad'}" data-lv="${esc(q.lv || 'Medium')}" data-qn="${q.n}" data-s="${q.s || 0}" data-lbl="${esc('Trên lớp · ' + fmtISO(lastDone.dateISO))}" data-note="${esc(q.note || '')}" data-qid="${esc(q.qid || '')}" title="${esc(cw.code)} · Câu ${q.n} (${q.ok ? 'Đúng' : 'Sai'}) — bấm xem chi tiết">${lastBalls.length + 1}</button>`);
+        });
+      });
+      lastDoneHtml = `<div class="hs-last-box">
+        <div class="hs-last-hd"><b>Buổi trước (${esc(fmtISO(lastDone.dateISO))}):</b><span>${esc(lastTitle)}</span>${cwTot ? `<span class="hs-pill ${cwOk * 2 >= cwTot ? 'ok' : 'warn'}">${cwOk}/${cwTot} đúng</span>` : ''}</div>
+        ${lastBalls.length ? `<div class="hs-qballs" style="margin-top:6px">${lastBalls.slice(0, 14).join('')}${lastBalls.length > 14 ? `<button type="button" class="hs-link" data-a="hs-tab" data-v="schedule">+${lastBalls.length - 14} ›</button>` : ''}</div>` : ''}
+      </div>`;
+    } else if (prev && prev.items) {
+      const prevSmall = prev.items.map((it) => {
+        const meta = TYPE[it.code] || {};
+        return `<span class="hs-meta-pill"><span class="hs-dot ${it.done && it.right === it.done ? 'ok' : 'warn'}"></span>${esc(it.sec)} ${esc(meta.t || it.code)}</span>`;
+      }).join('');
+      lastDoneHtml = `<div class="hs-last-box"><div class="hs-last-hd"><b>Buổi trước đã học</b></div><div class="hs-mini-meta" style="margin-top:6px">${prevSmall}</div></div>`;
+    }
+    const hwDueLbl = nextCls ? (nextCls.dateISO === todayISO ? 'trước buổi hôm nay' : `trước ${fmtISO(nextCls.dateISO)}`) : 'buổi tới';
+    const cardHwHtml = `<section class="hs-card">
+      <div class="hs-card-h">
+        <h2>📝 Buổi trước &amp; BTVN (${snap.hw.length})</h2>
+        <span class="hs-hw-due hs-tag warn">Hạn nộp: ${esc(hwDueLbl)}</span>
+      </div>
+      ${lastDoneHtml}
+      <div class="hs-subh" style="margin-top:10px"><span>Bài tập về nhà hiện tại</span><button type="button" class="hs-link" data-a="hs-tab" data-v="schedule">Mở chi tiết ở Lịch ›</button></div>
+      ${hsHwSectionHtml(snap)}
+    </section>`;
+
+    // Khối 3: Bảng tổng quan 24 Chapter (bấm chapter bất kỳ để xem kỹ năng + Learn/Ví dụ/Luyện ngay)
+    const cf = HS.homeChFilter || 'all';
+    const byNum = {};
+    chSums.forEach((x) => { byNum[String(x.ch.num)] = x; });
+    const colsHtml = PH_ROUTE_DOMAINS.map((col) => {
+      const chRows = col.chs.map((n) => byNum[String(n)]).filter(Boolean).map(({ ch, m }) => {
+        const dim = (cf === 'done' && m.status !== 'done')
+          || (cf === 'active' && m.status !== 'active')
+          || (cf === 'review' && m.status !== 'review')
+          || (cf === 'todo' && m.status !== 'todo');
+        const stCls = m.status === 'done' ? 'ok' : m.status === 'review' ? 'warn' : m.status === 'active' ? 'blue' : '';
+        const stLbl = m.status === 'done' ? 'Đã học ✓' : m.status === 'review' ? 'Cần xem' : m.status === 'active' ? 'Đang học' : 'Chưa học';
+        const isSel = HS.homeChSel != null && String(HS.homeChSel) === String(ch.num);
+        return `<button type="button" class="hs-ch-item${m.status === 'todo' ? ' is-todo' : ''}${dim ? ' is-dim' : ''}${isSel ? ' on' : ''}" data-a="hs-home-ch" data-v="${esc(ch.num)}">
+          <span class="hs-dot ${stCls || 'mut'}"></span>
+          <span class="hs-ch-name"><b>Ch.${esc(ch.num)}</b> ${esc(ch.vi)}</span>
+          <span class="hs-ch-st ${stCls}">${stLbl}</span>
+        </button>`;
+      }).join('');
+      return `<div class="hs-ch-col"><div class="hs-ch-col-hd" style="--strand-c:${col.color}"><b>${esc(col.name)}</b></div><div class="hs-ch-list">${chRows}</div></div>`;
+    }).join('');
+
+    let chDetHtml = '';
+    if (HS.homeChSel != null) {
+      const selCh = SYLLABUS24.find((c) => String(c.num) === String(HS.homeChSel));
+      if (selCh) {
+        const bySecMap = {};
+        sum.bySec.forEach((g) => { bySecMap[g.sec] = g; });
+        const detRows = (selCh.secs || []).map((s) => {
+          const g = bySecMap[s.sec];
+          const items = (g && g.items) || [];
+          const skRows = items.map((r) => {
+            const stCls = r.flagged ? 'bad' : r.weak ? 'warn' : r.learned ? 'ok' : 'mut';
+            const statTxt = r.pct !== null ? `${r.ok}/${r.n} (${r.pct}%)` : (r.learned ? 'Đã mở' : 'Chưa học');
+            return `<div class="hs-ch-sk${r.learned ? '' : ' is-todo'}">
+              <div class="hs-ch-sk-l">
+                <span class="hs-dot ${stCls}"></span>
+                <span class="hs-code">${esc(r.code)}</span>
+                <div><b>${esc(r.t)}</b>${r.tv ? `<div class="hs-row-sub">${esc(r.tv)}</div>` : ''}</div>
+              </div>
+              <div class="hs-row-acts">
+                <span class="hs-pill ${stCls === 'bad' ? 'flag' : stCls === 'warn' ? 'warn' : stCls === 'ok' ? 'ok' : ''}">${statTxt}</span>
+                <button type="button" class="hs-qbtn is-pri" data-a="hs-open-study" data-s="${esc(r.sec)}" data-v="${esc(r.code)}" data-m="learn">Learn</button>
+                <button type="button" class="hs-qbtn" data-a="hs-open-study" data-s="${esc(r.sec)}" data-v="${esc(r.code)}" data-m="we">Ví dụ</button>
+                ${r.learned ? `<button type="button" class="hs-qbtn" data-a="hs-sk-prac" data-s="${esc(r.sec)}" data-v="${esc(r.code)}">Luyện ›</button>` : ''}
+              </div>
+            </div>`;
+          }).join('');
+          return `<div class="hs-ch-sec-blk"><div class="hs-ch-sec-hd"><span class="hs-code">${esc(s.sec)}</span><b>${esc(s.vi || s.title)}</b></div>${skRows || '<div class="hint">Chưa có kỹ năng trong mục này.</div>'}</div>`;
+        }).join('');
+        chDetHtml = `<div class="hs-ch-det">
+          <div class="hs-ch-det-hd"><b>Chương ${esc(selCh.num)} · ${esc(selCh.vi)} (${esc(selCh.title)})</b><button type="button" class="hs-qbtn" data-a="hs-home-ch" data-v="${esc(selCh.num)}">Đóng ✕</button></div>
+          ${detRows}
+        </div>`;
+      }
+    }
+
+    const chFilterBtns = [
+      { id: 'all', lbl: `Tất cả (${SYLLABUS24.length})` },
+      { id: 'done', lbl: `Đã học (${chDone})` },
+      { id: 'active', lbl: `Đang học (${chActive})` },
+      { id: 'review', lbl: `Cần xem (${chRev})` },
+      { id: 'todo', lbl: `Chưa học (${chTodo})` },
+    ].map((x) => `<button type="button" class="hs-tab${cf === x.id ? ' on' : ''}" data-a="hs-home-ch-filter" data-v="${x.id}">${x.lbl}</button>`).join('');
+
+    const revCardHtml = (todayList.length || revList.length) ? `<section class="hs-card" style="margin-bottom:12px">
+      ${todayList.length ? `<div class="hs-subh"><span>Vừa học hôm nay (${todayList.length})</span><small>Cập nhật trực tiếp</small></div><div class="hs-list" style="margin-bottom:10px">${todayRows}</div>` : ''}
+      <div class="hs-card-h" style="margin-bottom:6px"><h2>🚩 Nội dung cần xem lại (${revList.length})</h2><small style="color:#64748b">Ưu tiên mở Learn / Ví dụ</small></div>
+      <div class="hs-list">${revRows || '<div class="hint">Chưa có mục nào cần ôn lại.</div>'}</div>
+      ${revMoreBtn}
+    </section>` : '';
+
+    const chMapCard = `<section class="hs-card">
+      <div class="hs-sch-head" style="margin-bottom:10px">
+        <div>
+          <h2>📚 Bảng tổng quan 24 Chapter</h2>
+          <div class="hs-row-sub">Bấm vào từng Chapter để xem kỹ năng đã học, chưa học và mở Learn / Ví dụ / Luyện tập.</div>
         </div>
-      </section>
-    </div>`;
+        <div class="hs-row-acts">
+          <div class="hs-tabs">${chFilterBtns}</div>
+          <button type="button" class="hs-qbtn" data-a="hs-go-skills" data-v="all">🔍 Tìm ${sum.total} kỹ năng ›</button>
+        </div>
+      </div>
+      <div class="hs-ch-map">${colsHtml}</div>
+      ${chDetHtml}
+    </section>`;
+
+    return `${nextStrip}${noteStrip}${miniMeta}<div class="hs-home-2col">${cardPlanHtml}${cardHwHtml}</div>${revCardHtml}${chMapCard}`;
   }
   const PREP_TIPS_MAP = {
     '1.1': 'Chuẩn bị: phân loại tập hợp số & đọc ký hiệu =, ≠, <, >, ≤, ≥, ≈',
@@ -9121,6 +9308,7 @@
       const firstCode = sm && sm.types && sm.types[0] ? sm.types[0].code : '';
       const whenLbl = isTodayCls ? 'Hôm nay' : nextCls.dateISO === tomISO ? 'Ngày mai' : viDayName(nextCls.dateISO);
       const secTags = (nextCls.secs || []).map((s) => { const m = secMeta(s); return `<span class="hs-code">${esc(s)}</span><span>${esc(m ? m.title : '')}</span>`; }).join(' ');
+      const assignedHeroPlan = hsPlanList(snap, nextCls);
       hero = `<div class="hs-sch-hero">
         <div class="hs-sch-hero-m">
           <span class="hs-dot ${isTodayCls ? 'live' : 'blue'}"></span>
@@ -9133,7 +9321,7 @@
             ? '<button type="button" class="hs-join-btn" data-a="hs-tab" data-v="live">Vào buổi ›</button>'
             : (firstCode ? `<button type="button" class="hs-link" data-a="hs-open-study" data-s="${esc(s0)}" data-v="${esc(firstCode)}" data-m="learn">Xem trước Learn</button>` : '')}
         </div>
-      </div>`;
+      </div>${assignedHeroPlan.length ? `<div class="hs-sch-beads-wrap"><small>Nội dung thầy/cô giao (${assignedHeroPlan.length} dạng):</small>${hsPlanBeadsHtml(assignedHeroPlan, 12)}</div>` : ''}`;
       if (HS.prepOpen) prepStrip = prepMaterialsHtml(s0, nextCls.note, (nextCls.plan && nextCls.plan.length) ? nextCls.plan : snap.plan);
     } else {
       hero = `<div class="hs-sch-hero"><div class="hs-sch-hero-m"><h2>Chưa có buổi học sắp tới</h2><span style="color:#64748b">Lịch học do giáo viên xếp sẽ tự động hiển thị tại đây.</span></div></div>`;
@@ -9146,8 +9334,11 @@
       const iso = isoLocal(d), onDay = list.filter((x) => x.dateISO === iso);
       const isToday = iso === todayISO, isSel = HS.schDay === iso;
       const isRev = !onDay.length && snap.hw.length > 0 && iso === tomISO;
+      const dSec = onDay.length ? ((onDay[0].secs || [])[0] || '') : '';
+      const dName = dSec ? phSecName(dSec) : 'Học';
+      const dTitle = onDay.length ? (onDay[0].secs || []).map((s) => `${s} · ${phSecName(s)}`).join(', ') : '';
       const tag = onDay.length
-        ? `<div class="hs-day-tag">${esc((onDay[0].secs || []).join(', ') || 'Học')}</div><div class="hs-day-sub">${esc(onDay[0].time)}</div>${isToday ? '<div class="hs-day-live">● Vào buổi</div>' : ''}`
+        ? `<div class="hs-day-tag" title="${esc(dTitle)}">${dSec ? `<span class="hs-day-sec">${esc(dSec)}</span> ${esc(dName)}` : 'Học'}</div><div class="hs-day-sub">${esc(onDay[0].time)}</div>${isToday ? '<div class="hs-day-live">● Vào buổi</div>' : ''}`
         : isRev
           ? '<div class="hs-day-tag">BTVN</div><div class="hs-day-sub">Tự ôn ở nhà</div>'
           : '<div class="hs-day-sub" style="margin-top:auto">Nghỉ</div>';
@@ -9309,6 +9500,10 @@
       </div>`;
     }).join('');
 
+    const schHwCard = snap.hw.length ? `<section class="hs-card" style="margin-top:12px">
+      <div class="hs-card-h"><h2>📝 Bài tập về nhà hiện tại (${snap.hw.length})</h2><button type="button" class="hs-link" data-a="hs-tab" data-v="home">Về Tổng quan ›</button></div>
+      ${hsHwSectionHtml(snap)}
+    </section>` : '';
     return `<section class="hs-sch-topcard">${hero}${prepStrip}<div class="hs-week" aria-label="Lịch trong tuần">${weekDays}</div></section>
       <section class="hs-card">
         <div class="hs-sch-head">
@@ -9323,7 +9518,7 @@
           </div>
         </div>
         <div class="hs-sch-list">${cards || '<div class="hint">Không có buổi học nào trong bộ lọc này.</div>'}</div>
-      </section>`;
+      </section>${schHwCard}`;
   }
   function hsSkillDetailHtml(r) {
     const ch15 = isCh15Code(r.code);
@@ -9478,7 +9673,9 @@
     const chBtns = [`<button type="button" class="hs-tab${chFilter === 'all' ? ' on' : ''}" data-a="hs-sk-ch" data-v="all">Tất cả</button>`]
       .concat(LIVE_CHS().map((c) => `<button type="button" class="hs-tab${chFilter === String(c.num) ? ' on' : ''}" data-a="hs-sk-ch" data-v="${esc(c.num)}">Ch.${esc(c.num)}</button>`)).join('');
 
-    return `<section class="hs-sk-hero">
+    const backLbl = HS.backTab === 'schedule' ? 'Lịch & BTVN' : 'Tổng quan';
+    const backBar = `<div class="hs-backbar"><button type="button" class="hs-qbtn" data-a="hs-tab" data-v="${esc(HS.backTab || 'home')}">← Quay lại ${backLbl}</button><span>Tra cứu toàn bộ 24 chương · 431 kỹ năng</span></div>`;
+    return `${backBar}<section class="hs-sk-hero">
       <div class="hs-card-h">
         <h2>${esc(chHeading)}</h2>
         <span style="font-size:12.5px;color:#475569">Đã mở <b>${chLearned.length}/${chTotal}</b> skill · Còn <b>${chUnlearned.length}</b> skill đang mờ</span>
@@ -9516,7 +9713,9 @@
       return `<button type="button" class="hs-sk-chip${on ? ' on' : ''}${seen ? ' seen' : ''}" data-a="hs-study-code" data-v="${esc(t.code)}">${seen ? '✓ ' : ''}${esc(t.t)}</button>`;
     }).join('');
     const modeSw = `<div class="hs-tabs" style="margin-left:auto"><button type="button" class="hs-tab${HS.studyMode !== 'we' ? ' on' : ''}" data-a="hs-study-mode" data-v="learn">📖 Learn</button><button type="button" class="hs-tab${HS.studyMode === 'we' ? ' on' : ''}" data-a="hs-study-mode" data-v="we">📝 Worked example</button></div>`;
-    return `<div class="hs-study-bar"><div class="hs-sec-pills"><div class="hs-tabs" role="tablist">${chTabs}</div>${secPills}${modeSw}</div><div class="hs-sk-chips">${skChips}</div></div>
+    const backLbl = HS.backTab === 'schedule' ? 'Lịch & BTVN' : 'Tổng quan';
+    const backBar = `<div class="hs-backbar"><button type="button" class="hs-qbtn" data-a="hs-tab" data-v="${esc(HS.backTab || 'home')}">← Quay lại ${backLbl}</button><span>📖 Tự xem lý thuyết &amp; ví dụ mẫu</span></div>`;
+    return `${backBar}<div class="hs-study-bar"><div class="hs-sec-pills"><div class="hs-tabs" role="tablist">${chTabs}</div>${secPills}${modeSw}</div><div class="hs-sk-chips">${skChips}</div></div>
       ${hsLiveLearnWeHtml(HS.studyMode, HS.studySec, HS.studyCode, 0, 1, false)}`;
   }
 
@@ -11062,8 +11261,13 @@
       else if (a === 'pad-bg') { HS.padBg = v || 'grid'; renderStudent(); }
       else if (a === 'pad-layer') { HS.padLayer = v || 'q'; renderStudent(); }
       else if (a === 'pad-layout') { HS.sbLayout = HS.sbLayout === 'stack' ? 'side' : 'stack'; renderStudent(); }
-      else if (a === 'hs-tab') { HS.tab = v || 'home'; if (HS.tab !== 'live') { HS.liveView = null; HS.waitPractice = false; } HS.pad = false; HS.qModal = null; renderStudent(); }
-      else if (a === 'hs-open-study') { HS.tab = 'study'; HS.studySec = b.dataset.s || HS.studySec; HS.studyCode = v || ''; HS.studyMode = b.dataset.m === 'we' ? 'we' : 'learn'; HS.qModal = null; renderStudent(); }
+      else if (a === 'hs-tab') { if (['home', 'schedule', 'live'].includes(v)) HS.backTab = v; HS.tab = v || 'home'; if (HS.tab !== 'live') { HS.liveView = null; HS.waitPractice = false; } HS.pad = false; HS.qModal = null; HS.planPick = null; renderStudent(); }
+      else if (a === 'hs-open-study') { if (HS.tab === 'home' || HS.tab === 'schedule') HS.backTab = HS.tab; HS.tab = 'study'; HS.studySec = b.dataset.s || HS.studySec; HS.studyCode = v || ''; HS.studyMode = b.dataset.m === 'we' ? 'we' : 'learn'; HS.qModal = null; renderStudent(); }
+      else if (a === 'hs-home-ch') { HS.homeChSel = (HS.homeChSel != null && String(HS.homeChSel) === String(v)) ? null : (v || null); renderStudent(); }
+      else if (a === 'hs-home-ch-filter') { HS.homeChFilter = v || 'all'; renderStudent(); }
+      else if (a === 'hs-rev-more') { HS.revExpanded = !HS.revExpanded; renderStudent(); }
+      else if (a === 'hs-plan-more') { HS.planExpanded = !HS.planExpanded; renderStudent(); }
+      else if (a === 'hs-plan-pick') { HS.planPick = (!v || HS.planPick === v) ? null : v; renderStudent(); }
       else if (a === 'hs-prep-open-q') { HS.tab = 'live'; HS.liveView = 'practise'; HS.liveDetour = !!(HS.livePane || HS.q); HS.waitPractice = false; HS.livePracSec = b.dataset.s || HS.livePracSec; HS.livePracCode = v || ''; HS.livePracIdx = 0; HS.pad = false; HS.qModal = null; renderStudent(); }
       else if (a === 'hs-study-ch') { const s0 = SECS.find((s) => s.types && s.types.length && String(s.chNum) === String(v)); if (s0) { HS.studySec = s0.sec; HS.studyCode = s0.types[0].code; renderStudent(); } }
       else if (a === 'hs-study-sec') { HS.studySec = v; const sm = secMeta(v); HS.studyCode = sm && sm.types[0] ? sm.types[0].code : ''; renderStudent(); }
@@ -11101,7 +11305,8 @@
           HS.studyWe[key] = a === 'hs-we-next' ? Math.min(n, k + 1) : a === 'hs-we-prev' ? Math.max(1, k - 1) : n;
           renderStudent();
         }
-      } else if (a === 'hs-hw-open') { HS.hwOpen = HS.hwOpen === v ? null : v; renderStudent(); }
+      } else if (a === 'hs-hw-select') { HS.hwSel = v; HS.hwOpen = v; renderStudent(); }
+      else if (a === 'hs-hw-open') { HS.hwSel = v; HS.hwOpen = HS.hwOpen === v ? null : v; renderStudent(); }
       else if (a === 'hs-hw-chk') {
         const snap = readTeacherSnap(), hw = snap.hw.find((x) => x.id === v), T0 = hw && findT(hw.sec, hw.code), q = T0 && allQs(T0).find((x) => x.id === v);
         if (q) {
@@ -11144,6 +11349,7 @@
       } else if (a === 'hs-et-toggle') {
         HS.etOpen = !HS.etOpen; renderStudent();
       } else if (a === 'hs-go-skills') {
+        if (HS.tab === 'home' || HS.tab === 'schedule') HS.backTab = HS.tab;
         HS.tab = 'skills'; HS.skFilter = v || 'all'; HS.skSearch = ''; HS.pad = false; renderStudent();
       } else if (a === 'hs-sk-ch') {
         HS.skCh = v || 'all'; HS.skSel = null; renderStudent();
