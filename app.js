@@ -8,7 +8,7 @@
   const QSP = new URLSearchParams(location.search);
   const ROLE = QSP.get('role') === 'hs' ? 'hs' : QSP.get('role') === 'ph' ? 'ph' : 'gv';
   const LV = ['Easy', 'Medium', 'Hard'];
-  const ASSET_VER = 'next87';
+  const ASSET_VER = 'next88';
   const KEY = 'm3_v5plus_demo_v1';
   const MSG_KEY = 'm3v5plus_msg';
   function safeSetItem(k, v) {
@@ -1233,7 +1233,7 @@
     Q_HIST = [];
     Q_HIST_POS = -1;
     lastAct = Date.now();
-    if (HSINFO.seen && Date.now() - HSINFO.seen < 60000) S.sync = true;
+    S.sync = true;
     toast = '● Đã bắt đầu ghi nhận buổi học chính thức';
   }
   function archiveSessionToSchedule() {
@@ -9030,17 +9030,14 @@
     // Card A: Nội dung hôm nay / sắp tới dưới dạng hạt GV assign
     const assignedPlan = hsPlanList(snap, nextCls);
     const isTodayNext = nextCls && nextCls.dateISO === todayISO;
+    const planMatchesCls = !nextCls || !assignedPlan.length || assignedPlan.some((p) => (nextCls.secs || []).includes(p.sec));
     const cardPlanHtml = `<section class="hs-card">
       <div class="hs-card-h">
-        <h2>${isTodayNext ? '🎯 Nội dung buổi hôm nay' : '📅 Nội dung buổi tới'}</h2>
+        <h2>${!planMatchesCls ? '🎯 Giáo án thầy/cô đang chuẩn bị' : (isTodayNext ? '🎯 Nội dung buổi hôm nay' : '📅 Nội dung buổi tới')}</h2>
         <button type="button" class="hs-link" data-a="hs-tab" data-v="schedule">Xem lịch tuần ›</button>
       </div>
-      <div class="hs-row-sub" style="margin-bottom:8px">${nextCls ? `${isTodayNext ? 'Hôm nay' : esc(viDayName(nextCls.dateISO))} (${esc(fmtISO(nextCls.dateISO))}) · ${esc(nextCls.time)}` : 'Các dạng giáo viên đã giao chuẩn bị'} · rê chuột hoặc bấm từng hạt để xem nhanh &amp; mở Learn:</div>
+      <div class="hs-row-sub" style="margin-bottom:8px">${!planMatchesCls ? 'Các dạng thầy/cô đang mở chuẩn bị' : (nextCls ? `${isTodayNext ? 'Hôm nay' : esc(viDayName(nextCls.dateISO))} (${esc(fmtISO(nextCls.dateISO))}) · ${esc(nextCls.time)}` : 'Các dạng giáo viên đã giao chuẩn bị')} · rê chuột hoặc bấm từng hạt để xem nhanh &amp; mở Learn:</div>
       ${hsPlanBeadsHtml(assignedPlan, 12) || '<div class="hint">Chưa có dạng bài được giao cho buổi tới.</div>'}
-      <div class="hs-row-acts" style="margin-top:10px">
-        ${nextCls && isTodayNext ? '<button type="button" class="hs-join-btn" data-a="hs-tab" data-v="live">Vào buổi ngay ›</button>' : ''}
-        <button type="button" class="hs-qbtn" data-a="hs-open-prep">Tài liệu chuẩn bị</button>
-      </div>
     </section>`;
 
     // Card B: Tóm tắt buổi trước + BTVN dạng hạt
@@ -9323,6 +9320,7 @@
       const whenLbl = isTodayCls ? 'Hôm nay' : nextCls.dateISO === tomISO ? 'Ngày mai' : viDayName(nextCls.dateISO);
       const heroTopic = phCompactTopic(nextCls.secs || [], (sm && sm.title) || nextCls.note || '');
       const assignedHeroPlan = hsPlanList(snap, nextCls);
+      const schPlanMatches = !assignedHeroPlan.length || assignedHeroPlan.some((p) => (nextCls.secs || []).includes(p.sec));
       hero = `<div class="hs-sch-hero">
         <div class="hs-sch-hero-m">
           <span class="hs-dot ${isTodayCls ? 'live' : 'blue'}"></span>
@@ -9335,7 +9333,7 @@
             ? '<button type="button" class="hs-join-btn" data-a="hs-tab" data-v="live">Vào buổi ›</button>'
             : (firstCode ? `<button type="button" class="hs-link" data-a="hs-open-study" data-s="${esc(s0)}" data-v="${esc(firstCode)}" data-m="learn">Xem trước Learn</button>` : '')}
         </div>
-      </div>${assignedHeroPlan.length ? `<div class="hs-sch-beads-wrap"><small>Nội dung thầy/cô giao (${assignedHeroPlan.length} dạng):</small>${hsPlanBeadsHtml(assignedHeroPlan, 12)}</div>` : ''}`;
+      </div>${assignedHeroPlan.length ? `<div class="hs-sch-beads-wrap"><small>${schPlanMatches ? `Nội dung thầy/cô giao (${assignedHeroPlan.length} dạng):` : `Giáo án thầy/cô đang chuẩn bị (${assignedHeroPlan.length} dạng):`}</small>${hsPlanBeadsHtml(assignedHeroPlan, 12)}</div>` : ''}`;
       if (HS.prepOpen) prepStrip = prepMaterialsHtml(s0, nextCls.note, (nextCls.plan && nextCls.plan.length) ? nextCls.plan : snap.plan);
     } else {
       hero = `<div class="hs-sch-hero"><div class="hs-sch-hero-m"><h2>Chưa có buổi học sắp tới</h2><span style="color:#64748b">Lịch học do giáo viên xếp sẽ tự động hiển thị tại đây.</span></div></div>`;
@@ -9351,7 +9349,7 @@
       const dSec = onDay.length ? ((onDay[0].secs || [])[0] || '') : '';
       const dTitle = onDay.length ? `${onDay[0].time} · ${phCompactTopic(onDay[0].secs || [], onDay[0].note)}` : (isRev ? 'Tự ôn BTVN ở nhà' : 'Không có lịch');
       const dotCls = onDay.length ? (isToday ? 'live' : 'blue') : isRev ? 'warn' : 'off';
-      const mini = onDay.length ? (isToday ? '● Hôm nay' : esc(dSec || 'Học')) : isRev ? 'BTVN' : '—';
+      const mini = onDay.length ? (isToday ? 'Hôm nay' : esc(dSec || 'Học')) : isRev ? 'BTVN' : '—';
       return `<button type="button" class="hs-day${isToday ? ' today' : ''}${onDay.length ? ' has-cls' : isRev ? ' has-rev' : ''}${isSel ? ' sel' : ''}" data-a="hs-sch-day" data-v="${esc(iso)}" title="${esc(dTitle)}"><div class="hs-day-hd"><span>${shortDay(iso)}</span><span class="hs-day-dt">${fmtISO(iso)}</span></div><div class="hs-day-mini"><i class="hs-day-dot ${dotCls}"></i><span>${mini}</span></div></button>`;
     }).join('');
 
@@ -9528,7 +9526,7 @@
             <span class="hs-row-sub">Chỉ đọc · đồng bộ từ lịch giáo viên</span>
           </div>
         </div>
-        <div class="hs-sch-list">${cards || '<div class="hint">Không có buổi học nào trong bộ lọc này.</div>'}</div>
+        <div class="hs-sch-list">${cards || (HS.schDay ? `<div class="hint">Ngày <b>${esc(fmtISO(HS.schDay))}</b> không có buổi học · <button type="button" class="hs-link" data-a="hs-sch-day" data-v="${esc(HS.schDay)}">Xem tất cả các buổi ›</button></div>` : '<div class="hint">Không có buổi học nào trong bộ lọc này.</div>')}</div>
         ${moreSchBtn}
       </section>${schHwBar}`;
   }
@@ -10649,6 +10647,7 @@
   }
   function studentMsg(m) {
     if (!m || (m.studentId && m.studentId !== hsStudentId())) return;
+    if (m.t === 'gv-ready') { bcast({ t: 'hello' }); return; }
     if (m.t === 'q' || m.t === 'pane') {
       if (!m.sessionLive || !m.sessionId) {
         Object.assign(HS, { sessionId: '', q: null, livePane: null, liveView: null, liveDetour: false, localPadQ: null, pad: false, exam: false, sessionPaused: false, waitReason: m.reason || 'preview' });
@@ -12533,7 +12532,7 @@
     else if (a === 'session-start') {
       startOfficialSession(false); showSum = false; SUM.sel = null; SUM.selBank = null; SUM.retry = null; lastRetryInp = null; TOOLS_OPEN = false;
       if (S.pane === 'practise' && !EX) startQ();
-      save(); render(); syncOut(); return;
+      save(); render(); syncOut(true); return;
     }
     else if (a === 'session-start-adopt') {
       const keepCur = (cur && !cur.done) ? cur : null;
@@ -12549,7 +12548,7 @@
       showSum = false; SUM.sel = null; SUM.selBank = null; SUM.retry = null; lastRetryInp = null; TOOLS_OPEN = false;
       if (keepCur) cur = keepCur;
       else if (S.pane === 'practise' && !EX) startQ();
-      save(); render(); syncOut(); return;
+      save(); render(); syncOut(true); return;
     }
     else if (a === 'session-resume') {
       if (S.sessionEndedAt) S.pausedMs = (S.pausedMs || 0) + Math.max(0, Date.now() - S.sessionEndedAt);
@@ -12803,12 +12802,14 @@
   }
   else if (ROLE === 'hs') {
     renderStudent(); bcast({ t: 'hello' });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) bcast({ t: 'hello' }); });
     setInterval(() => { if (!document.hidden) bcast({ t: 'ping' }); }, 3000);
   }
   else {
     if (DEFERRED_ARCHIVE) { try { archiveSessionToSchedule(); S.log = []; S.activeScheduleId = ''; save(); } catch (e) { /* ignore */ } }
     ensurePack(S.sec, () => { if (S.stage === 'run' && S.pane === 'practise' && !restoreQ()) startQ(); render(); });
     render();
+    bcast({ t: 'gv-ready' });
   }
   const api = {
     S: () => S, HS: () => HS, PH: () => PH, padStrokes: () => padStrokes, cur: () => cur, EX: () => EX, curT, curP, goTo, SECS, TYPE, levelsOf, poolOf, nIn, render,
